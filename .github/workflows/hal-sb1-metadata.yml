@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/hal-sb1-metadata.yml']
+    paths: ['.github/workflows/hal-sb1-metadata.yml', 'autonomous/metadata.py']
 permissions:
   contents: write
 concurrency: hal-sb1-metadata

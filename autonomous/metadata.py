@@ -31,7 +31,7 @@ if s:
 else:save("osf-matching-records.json",{"authenticated":False,"reason":"secret not configured"})
 models=["deepseek/deepseek-v4.1-flash","z-ai/glm-5.3-flash","minimax/minimax-m3.1-flash","qwen/qwen3.8-omni-flash-20260918"]
 catalog=get("https://openrouter.ai/api/v1/models")
-data={d["id"]:{k:d.get(k) for k in ("id","pricing","supported_parameters","context_length")} for d in catalog.get("data",[]) if d.get("id") in models}
+data={d["id"]:{k:d.get(k) for k in ("id","pricing","supported_parameters","context_length","reasoning","canonical_slug")} for d in catalog.get("data",[]) if d.get("id") in models or d.get("id")=="qwen/qwen3.8-omni-flash" or d.get("id")=="tencent/hy4-flash" or d.get("id")=="google/gemini-3.1-flash-lite"}
 save("catalog.json",{"requested":models,"available":data,"error":catalog.get("error_status",catalog.get("error_type"))})
 for m in models:
     d=get("https://openrouter.ai/api/v1/models/"+m+"/endpoints")
