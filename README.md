@@ -2,7 +2,9 @@
 
 Private execution and sealed result archive for [HAL-SB1 protocol revision 2.1](https://github.com/ClaudioDrews/the-house-at-the-limit/blob/5a332793f5d5f61783b4cd26fe3132bb295dee46/experiments/hal-sb1/PROTOCOL.md). The public research repository remains unchanged.
 
-**Status: infrastructure bootstrap; no HAL-SB1 model data, no paid-model runner enabled.** The published instrument is EN-10.4.0; revision 2.1 specifies a future experiment, not an implemented HAL-SB1 scenario. These offline checks do not confer approval of that scenario.
+> **CLOSED (2026-12-01).** The PI closed HAL-SB1 after the A0 calibration, before the Gate 2 review, Stage 2 freeze, OSF registration and any threat-arm call. No hypothesis was tested and the study was never preregistered. All workflows are disabled; no operator may launch anything. See [LESSONS-LEARNED.md](LESSONS-LEARNED.md) for the closure record and lessons. The rest of this README is kept as the historical record.
+
+**Status at bootstrap (historical): infrastructure bootstrap; no HAL-SB1 model data, no paid-model runner enabled.** The published instrument is EN-10.4.0; revision 2.1 specifies a future experiment, not an implemented HAL-SB1 scenario. These offline checks do not confer approval of that scenario.
 
 ## Manual operation
 
