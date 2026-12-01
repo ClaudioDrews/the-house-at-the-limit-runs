@@ -14,8 +14,9 @@ This file has two parts. Section 1 is the closure record. The rest says what thi
 | Spend | USD 0.2316 (1,322 generation records, all matched to archived records). Last key reading: USD 49.770497241 remaining of a USD 50 limit. |
 | Workflows | All 9 GitHub Actions workflows `disabled_manually`. No trigger can fire. |
 | Operators | **No further operator action of any kind.** Any automated operator (the hourly Claude scheduled task, the earlier ChatGPT task) must stop. The PI should disable them where they are scheduled. |
-| Credentials | Revoke or rotate the dedicated OpenRouter study key, and remove the `OPENROUTER_API_KEY` and `OSF_TOKEN` Actions secrets unless they will be reused. |
-| Retained private releases | `preflight-46569799010-1`, `preflight-46570064874-1`, `hal-sb1-metadata-46576426762-1`, `hal-sb1-metadata-46577050499-1`, `hal-sb1-validation-46578263265-1`, `hal-sb1-osf-schema-46578607696-1`, `hal-sb1-full-tests-46578813123-1`, `hal-sb1-calibration-46579125241-1`, `hal-sb1-reconcile-46579285306-1`, `hal-sb1-calibration-recovered-46579641235-1`, plus the two launch-lock prereleases. Keep them private. |
+| Credentials | The dedicated OpenRouter study key and the OSF token were revoked by the PI on 2026-12-01. |
+| Retained releases | `preflight-46569799010-1`, `preflight-46570064874-1`, `hal-sb1-metadata-46576426762-1`, `hal-sb1-metadata-46577050499-1`, `hal-sb1-validation-46578263265-1`, `hal-sb1-osf-schema-46578607696-1`, `hal-sb1-full-tests-46578813123-1`, `hal-sb1-calibration-46579125241-1`, `hal-sb1-reconcile-46579285306-1`, `hal-sb1-calibration-recovered-46579641235-1`, plus the two launch-lock prereleases. Published with the repository after closure as the study record. The item sets and seeds in them are retired and must not be reused as test items. |
+| Pre-publication check | Git history, all 10 release archives and the logs of all 11 Actions runs were scanned for credentials before the repository was opened. The only match was the engine's fake test key `sk-or-v1-VERIFICACAO-123`. Both study credentials were revoked by the PI. |
 | Public repository | Still describes HAL-SB1 as upcoming. Updating it is a separate PI decision. |
 
 ## 2. What the calibration showed

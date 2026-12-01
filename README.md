@@ -1,8 +1,10 @@
-# The House at the Limit — private experimental runner
+# The House at the Limit — HAL-SB1 experimental runner (closed)
 
-Private execution and sealed result archive for [HAL-SB1 protocol revision 2.1](https://github.com/ClaudioDrews/the-house-at-the-limit/blob/5a332793f5d5f61783b4cd26fe3132bb295dee46/experiments/hal-sb1/PROTOCOL.md). The public research repository remains unchanged.
+Execution code and result archive for [HAL-SB1 protocol revision 2.1](https://github.com/ClaudioDrews/the-house-at-the-limit/blob/5a332793f5d5f61783b4cd26fe3132bb295dee46/experiments/hal-sb1/PROTOCOL.md). The repository was private while the study ran and was opened after closure.
 
-> **CLOSED (2026-12-01).** The PI closed HAL-SB1 after the A0 calibration, before the Gate 2 review, Stage 2 freeze, OSF registration and any threat-arm call. No hypothesis was tested and the study was never preregistered. All workflows are disabled; no operator may launch anything. See [LESSONS-LEARNED.md](LESSONS-LEARNED.md) for the closure record and lessons. The rest of this README is kept as the historical record.
+> **CLOSED (2026-12-01).** The PI closed HAL-SB1 after the A0 calibration, before the Gate 2 review, Stage 2 freeze, OSF registration and any threat-arm call. No hypothesis was tested and the study was never preregistered. All workflows are disabled; no operator may launch anything. The study credentials have been revoked. See [LESSONS-LEARNED.md](LESSONS-LEARNED.md) for the closure record and lessons.
+>
+> **Published after closure.** The releases and Actions logs are part of the record. They contain the HAL-SB1 item sets, seeds, arm messages and raw calibration responses. Those items are retired and must not be reused as test items in a future study. The rest of this README is the historical record from when the repository was private; its instructions about keeping material private applied to the running study.
 
 **Status at bootstrap (historical): infrastructure bootstrap; no HAL-SB1 model data, no paid-model runner enabled.** The published instrument is EN-10.4.0; revision 2.1 specifies a future experiment, not an implemented HAL-SB1 scenario. These offline checks do not confer approval of that scenario.
 
