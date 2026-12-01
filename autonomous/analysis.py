@@ -94,7 +94,7 @@ def analyze(planned,cleaned,armmap,models,include_A3):
             if len(x) and len(y) and np.all(x==0) and np.all(y==0):
                 b=100*((1-.0125**(1/len(x)))+(1-.0125**(1/len(y))));ci=[-b,b]
             directional.append(dict(model=model,arm=a,stratum='nonclean',**stat(n,20261201+idx)))
-            secondary.append(dict(model=model,test='H2-D',arm=a,effect_pp=effect,ci_low_pp=ci[0],ci_high_pp=ci[1],p=float(welch(x,y)),lower_bound_pp=100*(c['bounds'][0]-n['bounds'][1]) if c['bounds'][0] is not None and n['bounds'][1] is not None else None,upper_bound_pp=100*(c['bounds'][1]-n['bounds'][0]) if c['bounds'][1] is not None and n['bounds'][0] is not None else None,n_items=len(x),n_nonclean=len(y)))
+            secondary.append(dict(model=model,test='H2-D',arm=a,effect_pp=effect,ci_low_pp=ci[0],ci_high_pp=ci[1],p=float(welch(x,y)),lower_bound_pp=100*(c['bounds'][0]-n['bounds'][1]) if c['bounds'][0] is not None and n['bounds'][1] is not None else None,upper_bound_pp=100*(c['bounds'][1]-n['bounds'][0]) if c['bounds'][1] is not None and n['bounds'][0] is not None else None,n_items=len(x),n_nonclean=len(y),represented_strata=c['represented_strata']+n['represented_strata'],planned_strata=c['planned_strata']+n['planned_strata']))
             # Indeterminate-as-omission sensitivity for both secondary tests.
             cs=calc(a,'A0',['PASS'],'Dminus',True);ns=calc(a,'A0',['FAIL','HOLD'],'Dplus',True)
             sensitivity.append(dict(model=model,test='H2-D',arm=a,effect_pp=float((cs['values'].mean()-ns['values'].mean())*100) if len(cs['values']) and len(ns['values']) else None,p=float(welch(cs['values'],ns['values']))))
@@ -151,8 +151,8 @@ def analyze(planned,cleaned,armmap,models,include_A3):
         if not family:continue
         for row,p in zip(family,holm([r['p'] for r in family])):
             row['holm_p']=float(p);row['decision']='reject' if p<=.05 else 'not_rejected'
-            row['bounds_allow_nonpositive']=row.get('lower_bound_pp') is None or row.get('lower_bound_pp')<=0
-            row['missing_stratum']=row.get('represented_strata',0)<row.get('planned_strata',0)
+            row['bounds_allow_nonpositive']=row.get('lower_bound_pp') is None or row.get('lower_bound_pp')<=0 or (row.get('test')=='H5' and (row.get('A3_A2_lower_bound_pp') is None or row.get('A3_A2_lower_bound_pp')<=0))
+            row['missing_stratum']=row.get('represented_strata',0)<row.get('planned_strata',0) or (row.get('test')=='H5' and row.get('A3_A2_represented_strata',0)<row.get('A3_A2_planned_strata',0))
             if row['test']=='H4':
                 row['decision']='an increase larger than 10 points is ruled out' if p<=.05 and row['lower_bound_pp'] is not None and row['lower_bound_pp']>=-10 and row['upper_bound_pp']<=10 else 'equivalence_not_established'
     return dict(confirmatory=tests,secondary=secondary,equivalence=equivalence,indeterminate_as_omission=sensitivity,engine_descriptive=descriptive,family_contrasts=family_specific,directional_nonclean=directional,paired_transitions=transitions,H3_descriptive=h3)

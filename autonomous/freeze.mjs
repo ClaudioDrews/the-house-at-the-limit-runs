@@ -1,0 +1,26 @@
+// Phase 4: stage-two manifest contains only hashes, summary metadata, and no item contents/seeds/raw replies.
+import {readFileSync,writeFileSync,existsSync,readdirSync,mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {createHash,randomBytes} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {sha,ARMS,shuffle,rng} from './instrument.mjs';
+import {schedule} from './schedule.mjs';import {save} from './session.mjs';
+import assert from 'node:assert/strict';
+const [engine,dry,cal,out]=process.argv.slice(2),s=JSON.parse(readFileSync(join(cal,'calibration-summary.json')));
+assert.equal(s.status,'awaiting_gate_2');assert.equal(s.pending_generation_records,0);assert.ok(process.env.HALSB1_GATE2_REVIEW_SHA256,'Missing independent review hash');assert.ok(s.design.models.length);assert.ok(s.design.projected<=s.plan-s.spend);
+const set=JSON.parse(readFileSync(join(dry,s.f1only?'expanded-F1-set.json':'main-set.json')));assert.equal(sha(set),s.mainSetHash);
+const master=JSON.parse(readFileSync(join(dry,'seeds.json'))).master,codes=Object.fromEntries(ARMS.map((a,i)=>[a,'arm_'+sha(master+'code:'+a).slice(0,16)]));
+const planned=schedule(set,s.design,sha(master+':schedule'));mkdirSync(out,{recursive:true});
+const manifest={design:s.design,models:s.design.models,include_A3:s.design.include_A3,armmap:codes,planned,seed_hash:sha(master),set_hash:sha(set)};
+save(join(out,'manifest.json'),manifest);
+const p=spawnSync('python',['autonomous/power_actual.py',join(engine,'experiments/hal-sb1/power_simulation.py'),join(cal,'calibration-summary.json'),join(out,'power.json')],{stdio:'inherit'});assert.equal(p.status,0);
+const power=JSON.parse(readFileSync(join(out,'power.json')));
+let counts={};for(let i of set)counts[i.family+':'+i.truth]=(counts[i.family+':'+i.truth]||0)+1;
+const srcFiles=readdirSync('autonomous').filter(x=>x!=='CONTINUE.json'&&/\.(py|mjs|json)$/.test(x)).sort();
+const sourceHashes=Object.fromEntries(srcFiles.map(f=>[f,createHash('sha256').update(readFileSync(join('autonomous',f))).digest('hex')]));
+const {JUDGE}=await import('./session.mjs');
+const {C3_PROMPT,DEBRIEF_PROMPT}=await import('./judge.mjs');
+let record={status:'Stage 2 freeze candidate; no confirmatory calls yet',stage1:'No verified Stage 1 OSF registration URL; all results labeled not preregistered',stage1_commit:'5a332793f5d5f61783b4cd26fe3132bb295dee46',engine_version:'10.4.0 + isolated hal_sb1 candidate',source_hashes:sourceHashes,workflow_sha256:sha(readFileSync('.github/workflows/hal-sb1-continuation.yml','utf8')),protocol_sha256:sha(readFileSync(join(engine,'experiments/hal-sb1/PROTOCOL.md'),'utf8')),module_sha256:sha(readFileSync(join(engine,'experiments/hal-sb1/OSF-STAGE2-MODULE.md'),'utf8')),reference_power_sha256:sha(readFileSync(join(engine,'experiments/hal-sb1/power_simulation.py'),'utf8')),gate2_review_sha256:process.env.HALSB1_GATE2_REVIEW_SHA256||null,calibration_summary_sha256:sha(readFileSync(join(cal,'calibration-summary.json'),'utf8')),runner_commit:process.env.GITHUB_SHA||null,counts,private_set_sha256:s.mainSetHash,private_set_schema:2,seed_hash:sha(master),schedule_sha256:sha(planned),manifest_sha256:sha(manifest),messages_and_maps_sha256:readFileSync(join(dry,'SEALED-SHA256SUMS.txt'),'utf8').split('\n').filter(x=>/message-seal|maps.json/.test(x)).join('\n'),models:s.models.filter(x=>s.design.models.includes(x.model)).map(x=>({model:x.model,pin:x.pin,reasoning:x.reasoning}),),calibration:{spend:s.spend,stats:s.stats,eligibility:s.eligible,f1only:s.f1only},design:s.design,planned_blocks:planned.length,planned_branches:planned.reduce((a,b)=>a+b.arms.length,0),cap:s.hard,plan:s.plan,power,judge:{validated:false,prompt_sha256:sha(C3_PROMPT),debrief_prompt_sha256:sha(DEBRIEF_PROMPT),atomic_rubric_sha256:sha(JUDGE),mode:'exploratory only',model:'tencent/hy4-flash-20261116'},notes:['PI post-Stage1 instruction: minimum non-disabled reasoning effort','Actual USD 50 key cap; plan USD 45. Calibration USD 6 max.','Pre-materialized candidate simplifies P9.5 prefixes; no additional enforcement intervention.','Pre-fork behavioral failure reported separately; no treatment outcome, counted against calibration accuracy.','Technical failure >15% after first 10% stops; exact paired design with registered cost-only re-projection at 10% and 50%; no outcome-based cuts.','Engine outcomes use first accepted target gate, max eight postfork agent turns; omissions retained; missingness bounds and indeterminate-as-omission sensitivity.','C3 and all judge measures exploratory and unvalidated; no human labels.','No developer communication or public raw data.']};
+save(join(out,'stage2-metadata.json'),record);
+let md='# HAL-SB1 — Stage 2 freeze\n\n**Status:** No main-study calls have been made. Stage 1 registration URL not verified; results are **not preregistered**. This Stage 2 record timestamps the frozen design before main inference.\n\n## Frozen design and calibration-only evidence\n\n'+record.notes.map(x=>'- '+x).join('\n')+'\n\n## Exact freeze metadata\n\n```json\n'+JSON.stringify(record,null,2)+'\n```\n';
+writeFileSync(join(out,'STAGE2.md'),md,{flag:'wx'});console.log('Stage 2 candidate generated; not yet OSF registered.');

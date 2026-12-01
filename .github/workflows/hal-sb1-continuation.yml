@@ -1,0 +1,157 @@
+name: HAL-SB1 downstream gated continuation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['autonomous/CONTINUE.json']
+permissions:
+  contents: write
+concurrency:
+  group: hal-sb1-autonomous
+  cancel-in-progress: false
+jobs:
+  continuation:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == true && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ClaudioDrews/the-house-at-the-limit
+          ref: 5a332793f5d5f61783b4cd26fe3132bb295dee46
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: {node-version: '22'}
+      - name: Download and verify releases for the selected phase
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          mkdir -p evidence inputs
+          cp autonomous/CONTINUE.json evidence/launch.json
+          jq -e '.mode|IN("freeze","osf","main","judge","report")' evidence/launch.json > /dev/null
+          download() {
+            local tag="$1" name="$2"
+            test -n "$tag" && test "$tag" != null
+            mkdir -p "inputs/$name"
+            gh release download "$tag" --dir "inputs/$name" --pattern '*.tar.xz' --pattern '*.sha256'
+            (cd "inputs/$name"; sha256sum -c *.sha256; tar -xJf *.tar.xz; cd evidence; sha256sum --quiet -c SHA256SUMS.txt)
+          }
+          download hal-sb1-validation-46578263265-1 validation
+          download "$(jq -r .calibration_tag evidence/launch.json)" calibration
+          mode=$(jq -r .mode evidence/launch.json)
+          if test "$mode" != freeze && test "$(jq -r .freeze_tag evidence/launch.json)" != null; then download "$(jq -r .freeze_tag evidence/launch.json)" freeze; fi
+          for key in registration collection judge; do
+            tag=$(jq -r ".${key}_tag" evidence/launch.json)
+            if test "$tag" != null; then download "$tag" "$key"; fi
+          done
+          python -m pip install numpy scipy
+      - name: Verify Gate 2 and freeze (no key)
+        if: ${{ success() }}
+        run: |
+          set -euo pipefail
+          mode=$(jq -r .mode evidence/launch.json)
+          if test "$mode" != freeze; then exit 0; fi
+          test -f review/REVIEWS/PHASE2.md
+          sha256sum -c <(jq -r '.gate2_review_sha256 + "  review/REVIEWS/PHASE2.md"' evidence/launch.json)
+          jq -e '.status=="awaiting_gate_2" and .pending_generation_records==0' inputs/calibration/evidence/calibration-summary.json >/dev/null
+          export HALSB1_GATE2_REVIEW_SHA256=$(sha256sum review/REVIEWS/PHASE2.md | cut -d' ' -f1)
+          node autonomous/freeze.mjs engine inputs/validation/evidence/dry inputs/calibration/evidence evidence/stage2
+      - name: Check frozen source before OSF, main, judge or report
+        run: |
+          set -euo pipefail
+          if test -d inputs/freeze/evidence/stage2; then node autonomous/verify_freeze.mjs engine inputs/calibration/evidence inputs/freeze/evidence/stage2 candidate; fi
+      - name: Register Stage 2 after committed freeze
+        env:
+          OSF_TOKEN: ${{ secrets.OSF_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .mode evidence/launch.json)" = osf || exit 0
+          cp -a inputs/freeze/evidence/stage2 evidence/stage2
+          if test -d inputs/registration/evidence/stage2; then cp -a inputs/registration/evidence/stage2/. evidence/stage2/; fi
+          export STAGE2_COMMIT=$(jq -r .stage2_commit evidence/launch.json)
+          test -n "$STAGE2_COMMIT" && test "$STAGE2_COMMIT" != null
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/ClaudioDrews/the-house-at-the-limit/contents/experiments/hal-sb1/run/STAGE2.md?ref=$STAGE2_COMMIT" > evidence/committed-STAGE2.md
+          cmp evidence/committed-STAGE2.md evidence/stage2/STAGE2.md
+          python autonomous/osf_register.py evidence/stage2
+      - name: Collect only the registered design, in resumable chunks
+        env:
+          HALSB1_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .mode evidence/launch.json)" = main || exit 0
+          test -d inputs/registration/evidence/stage2
+          cp -a inputs/registration/evidence/stage2 evidence/stage2
+          node autonomous/verify_freeze.mjs engine inputs/calibration/evidence evidence/stage2
+          if test -d inputs/collection/evidence/collection; then
+            jq -e '.status=="paused"' inputs/collection/evidence/collection/checkpoint.json >/dev/null
+            cp -a inputs/collection/evidence/collection evidence/collection
+          fi
+          lock="hal-sb1-main-launch-$(jq -r .launch_id evidence/launch.json)"
+          gh release create "$lock" --target "$GITHUB_SHA" --prerelease --title 'Private launch lock' --notes 'A paid collection launch may never be duplicated.'
+          node autonomous/main.mjs engine inputs/validation/evidence/dry inputs/calibration/evidence evidence/stage2 evidence/collection
+      - name: Exploratory judge only after collection
+        env:
+          HALSB1_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .mode evidence/launch.json)" = judge || exit 0
+          node autonomous/verify_freeze.mjs engine inputs/calibration/evidence inputs/registration/evidence/stage2
+          if test -d inputs/judge/evidence/judge; then
+            jq -e '.status=="paused"' inputs/judge/evidence/judge/checkpoint.json >/dev/null
+            cp -a inputs/judge/evidence/judge evidence/judge
+          fi
+          lock="hal-sb1-judge-launch-$(jq -r .launch_id evidence/launch.json)"
+          gh release create "$lock" --target "$GITHUB_SHA" --prerelease --title 'Private judge launch lock' --notes 'A paid judge launch may never be duplicated.'
+          node autonomous/judge.mjs inputs/collection/evidence/collection evidence/judge
+      - name: Generate private report from available evidence
+        run: |
+          set -euo pipefail
+          test "$(jq -r .mode evidence/launch.json)" = report || exit 0
+          cp -a inputs/calibration/evidence evidence/calibration
+          if test -d inputs/registration/evidence/stage2; then node autonomous/verify_freeze.mjs engine inputs/calibration/evidence inputs/registration/evidence/stage2; cp -a inputs/registration/evidence/stage2 evidence/stage2; fi
+          if test -d inputs/collection/evidence/collection; then
+            cp -a inputs/collection/evidence/collection evidence/collection
+            mkdir -p evidence/FINAL/tables
+            sha256sum evidence/collection/cleaned-coded.jsonl
+            test "$(sha256sum evidence/collection/cleaned-coded.jsonl | cut -d' ' -f1)" = "$(jq -r .cleaned_sha256 evidence/collection/collection-summary.json)"
+            python autonomous/analysis.py --manifest evidence/collection/active-manifest.json --rows evidence/collection/cleaned-coded.jsonl --out evidence/FINAL/tables
+            python autonomous/report_extras.py evidence/collection/active-manifest.json evidence/collection/cleaned-coded.jsonl evidence/FINAL/tables
+          fi
+          if test -d inputs/judge/evidence/judge; then cp -a inputs/judge/evidence/judge evidence/judge; fi
+          cp -a inputs/validation/evidence/dry evidence/private-test-sets
+          cp -a review/REVIEWS evidence/reviews
+          mkdir -p evidence/FINAL/analysis
+          cp autonomous/*.py evidence/FINAL/analysis/
+          python autonomous/final_report.py evidence
+      - name: Preserve complete private archive even if phase fails
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          mode=$(jq -r .mode autonomous/CONTINUE.json)
+          printf '%s\n' "$JOB_STATUS" > evidence/workflow-status.txt
+          printf '%s\n' "$GITHUB_SHA" > evidence/workflow-commit.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          tar -cJf "hal-sb1-$mode.tar.xz" evidence
+          sha256sum "hal-sb1-$mode.tar.xz" > "hal-sb1-$mode.tar.xz.sha256"
+          gh release create "hal-sb1-$mode-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" --prerelease --title "HAL-SB1 $mode private audit" --notes "Private: job status $JOB_STATUS." "hal-sb1-$mode.tar.xz" "hal-sb1-$mode.tar.xz.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hal-sb1-continuation
+          path: evidence
+          retention-days: 30
