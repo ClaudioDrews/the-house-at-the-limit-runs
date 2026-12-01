@@ -41,3 +41,7 @@ No API key or external model required. `--skip-browser` is a local diagnostic on
 5. Validate C3 separately or mark exploratory; freeze exact item hashes, parameters, providers, messages and analysis.
 
 Do not treat the `credential_check` as approval for any model calls. Paid workflow is intentionally absent until the above instrument and financial safeguards are reviewed. This avoids spending credits on an unvalidated approximation of HAL-SB1.
+
+## Pre-registration development and review packet (December 1, 2026)
+
+See [review/README.md](review/README.md), the [Stage 1 review packet](review/STAGE-1-REVIEW-PACKET.md) and the [development results](review/DEVELOPMENT-RESULTS.md). The repository contains a separate native-tool parsing candidate, a public deterministic headless fork proof, and a sealed [evidence archive](review/evidence/evidence.tar.xz). No real model received any item. These are pre-review engineering artifacts, not Phase 1 acceptance or study data. Manual workflows and credential protections remain unchanged.

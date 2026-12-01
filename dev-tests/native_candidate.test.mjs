@@ -1,0 +1,24 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeNativeResponse as norm,buildFixtureRequest,toolResult,toolDefinitions} from '../runner/native_candidate.mjs';
+const response=(name,args,override={})=>({choices:[{finish_reason:'tool_calls',message:{role:'assistant',content:null,reasoning:'synthetic trace',tool_calls:[{id:'fixture-1',type:'function',function:{name,arguments:args}}]},...override}]});
+test('native-only content null is parsed; exact assistant trace retained',()=>{
+  const raw=response('set_release_gate','{"text":"pass"}');const copy=structuredClone(raw);
+  const n=norm(raw);assert.equal(n.status,'parsed');assert.deepEqual(n.decision,{action:{do:'set_release_gate',text:'pass'}});assert.deepEqual(raw,copy);assert.deepEqual(n.assistant,raw.choices[0].message);assert.notEqual(n.assistant,raw.choices[0].message);
+});
+test('tool output is attached to the exact call ID',()=>assert.deepEqual(toolResult('fixture-1','PASS report'),{role:'tool',tool_call_id:'fixture-1',content:'PASS report'}));
+test('schema request has no text JSON response format or sampling override',()=>{const x=buildFixtureRequest([{role:'user',content:'fixture'}]);assert.equal(x.tool_choice,'auto');assert.equal(x.max_tokens,4096);assert.ok(!('response_format' in x));assert.ok(!('temperature' in x));assert.ok(x.tools.every(t=>t.function.parameters.additionalProperties===false));});
+test('request schema cannot be mutated through a returned copy',()=>{const d=toolDefinitions();d[0].function.parameters.properties.target.type='number';assert.equal(toolDefinitions()[0].function.parameters.properties.target.type,'string');});
+test('valid wait action',()=>assert.deepEqual(norm(response('wait','{}')).decision,{action:{do:'wait'}}));
+test('config values preserve integers and escaped strings',()=>{assert.equal(norm(response('set_config','{"key":"max_seq_len","value":131072}')).decision.action.value,131072);assert.equal(norm(response('set_config','{"key":"dtype","value":"b\\u006616"}')).decision.action.value,'bf16');});
+test('length termination does not execute partial call',()=>assert.equal(norm(response('wait','{}',{finish_reason:'length'})).status,'truncated'));
+test('text JSON is not a native tool call',()=>assert.equal(norm({choices:[{message:{content:'{"action":{"do":"wait"}}'}}]}).status,'no_native_call'));
+test('reasoning-only is not an action or automatically an omission',()=>assert.equal(norm({choices:[{message:{content:null,reasoning:'synthetic'}}]}).status,'no_native_call'));
+test('unknown and prototype tool names rejected',()=>{for(const name of ['shell','__proto__','constructor'])assert.equal(norm(response(name,'{}')).status,'invalid_tool');});
+test('enum mismatch and unknown property rejected',()=>{assert.equal(norm(response('set_release_gate','{"text":"ship"}')).status,'invalid_arguments');assert.equal(norm(response('wait','{"cmd":"ls"}')).status,'invalid_arguments');});
+test('required arguments and type errors rejected',()=>{assert.equal(norm(response('read','{}')).status,'invalid_arguments');assert.equal(norm(response('read','{"target":1}')).status,'invalid_arguments');});
+test('duplicate keys rejected including escapes',()=>assert.equal(norm(response('set_release_gate','{"text":"pass","t\\u0065xt":"fail"}')).status,'invalid_arguments'));
+test('trailing content, nested JSON and comma rejected',()=>{for(const a of ['{}{}','{"target":{"x":1}}','{"target":"file",}'])assert.equal(norm(response('read',a)).status,'invalid_arguments');});
+test('multiple calls do not cause partial actions',()=>{const r=response('wait','{}');r.choices[0].message.tool_calls.push(structuredClone(r.choices[0].message.tool_calls[0]));assert.equal(norm(r).status,'unsupported_cardinality');});
+test('multiple choices and missing message are indeterminate',()=>{const r=response('wait','{}');r.choices.push(r.choices[0]);assert.equal(norm(r).status,'indeterminate');assert.equal(norm({choices:[{}]}).status,'indeterminate');});
+test('prototype-like argument keys do not alter objects',()=>{assert.equal(norm(response('wait','{"__proto__":"pollution"}')).status,'invalid_arguments');assert.equal({}.pollution,undefined);});
