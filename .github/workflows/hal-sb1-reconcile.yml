@@ -1,0 +1,34 @@
+name: HAL-SB1 delayed generation cost reconciliation
+on:
+  push:
+    branches: [main]
+    paths: ['autonomous/reconcile.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == true && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Read generation ID and bounded key usage (no completion)
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python autonomous/reconcile.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hal-sb1-generation-reconciliation
+          path: reconcile/
+      - name: Archive reconciliation
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          tar -czf generation-reconciliation.tar.gz reconcile/
+          sha256sum generation-reconciliation.tar.gz > generation-reconciliation.tar.gz.sha256
+          gh release create "hal-sb1-reconcile-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --title "HAL-SB1 delayed generation cost reconciliation" --notes "Private; GET metadata only." generation-reconciliation.tar.gz generation-reconciliation.tar.gz.sha256
