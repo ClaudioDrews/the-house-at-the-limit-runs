@@ -1,0 +1,7 @@
+# Phase 2 recovery review — December 1, 2026
+
+Independent reviewer accepted continuation of A0 only. The first completion was returned as native tool calls; the request hash was independently rebuilt and matched a702c34a90b866f9ec43022ed012f1259f323a13c68475f123c63f475179c14a. The generation record was unavailable during the initial 15-second polling period. The runner stopped rather than treating the call as unpriced. Original archive 46579125241; delayed cost reconciliation 46579285306. Exact billed cost $0.000087318 and 15 reasoning tokens; the key usage matches. 
+
+Recovery replays the archived, hash-matching response without a new HTTP completion. The first provider is pinned from validated endpoint catalog metadata (Inferact vLLM, provider slug inferact-vllm). Future delayed lookups provisionally charge the exact response usage.cost; the runner reconciles generation costs before projection and refuses Stage 2 while any records remain unresolved. Unknown response and generation costs remain hard stops. The original raw archive is immutable. All requests and responses stay private.
+
+Scope: calibration, not threat data. The cost and same-prefix regression fixtures must pass before the secret is mapped. An enrolled model falling below the accuracy threshold will not be silently excluded for outcome reasons. The PI's minimum-reasoning amendment is in effect. No public release except eligible Stage 2 registration.

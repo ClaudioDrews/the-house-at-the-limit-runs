@@ -14,7 +14,7 @@ async function agentTurn(E,h,provider,base,tools,out,id,phase,channel){
  if(result.status==='ok'&&provider.paid){
   let actual=result.entry?.provider;
   if(!actual)return {status:'infrastructure_missing',reason:'provider identity unavailable'};
-  if(!base.pin){base.pin=actual;append(join(out,'provider-pin.jsonl'),{model:base.model,provider:actual,call:result.entry.id});}
+  if(!base.pin){let pin=base.provider_map?.[actual];if(!pin)return {status:'infrastructure_missing',reason:'provider metadata does not resolve pin tag'};base.pin=pin;base.providerName=actual;append(join(out,'provider-pin.jsonl'),{model:base.model,provider:actual,call:result.entry.id});}
   else if(actual.toLowerCase()!==base.pin.toLowerCase()&&actual.toLowerCase()!==String(base.providerName||'').toLowerCase())return {status:'infrastructure_missing',reason:'pinned provider identity mismatch'};
  }
  if(result.status!=='ok')return {status:result.status,reason:result.reason};

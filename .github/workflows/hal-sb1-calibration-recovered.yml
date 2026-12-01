@@ -1,0 +1,94 @@
+name: HAL-SB1 Phase 2 recovered calibration
+on:
+  push:
+    branches: [main]
+    paths: ['autonomous/RECOVERY-LAUNCH.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: hal-sb1-autonomous
+  cancel-in-progress: false
+jobs:
+  calibration:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == true && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ClaudioDrews/the-house-at-the-limit
+          ref: 5a332793f5d5f61783b4cd26fe3132bb295dee46
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: {node-version: '22'}
+      - name: Verify validated source, sealed sets, original response and generation record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p validation original reconciliation phase2
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          test "$(gh run view 46578263265 --json conclusion -q .conclusion)" = success
+          test "$(gh run view 46578813123 --json conclusion -q .conclusion)" = success
+          gh release download hal-sb1-validation-46578263265-1 --dir validation -p 'hal-sb1-validation.tar.xz*'
+          (cd validation && sha256sum -c hal-sb1-validation.tar.xz.sha256 && tar -xJf hal-sb1-validation.tar.xz)
+          (cd validation/evidence && sha256sum --quiet -c SHA256SUMS.txt)
+          grep -vE 'autonomous/(provider.mjs|session.mjs|calibrate.mjs|config.json)$' validation/evidence/SOURCE-SHA256SUMS.txt | sha256sum --quiet -c -
+          (cd validation && sha256sum --quiet -c evidence/dry/SEALED-SHA256SUMS.txt)
+          gh release download hal-sb1-calibration-46579125241-1 --dir original -p 'hal-sb1-calibration.tar.xz*'
+          (cd original && sha256sum -c hal-sb1-calibration.tar.xz.sha256 && tar -xJf hal-sb1-calibration.tar.xz)
+          (cd original/phase2 && sha256sum --quiet -c SHA256SUMS.txt)
+          gh release download hal-sb1-reconcile-46579285306-1 --dir reconciliation -p 'generation-reconciliation.tar.gz*'
+          (cd reconciliation && sha256sum -c generation-reconciliation.tar.gz.sha256 && tar -xzf generation-reconciliation.tar.gz)
+          python - <<'PY'
+          import pathlib,json
+          p=pathlib.Path("original/phase2")
+          r=list(p.rglob("*-request.json"));s=list(p.rglob("*-response.json"))
+          assert len(r)==len(s)==1
+          req=json.load(open(r[0]));resp=json.load(open(s[0]));gen=json.load(open("reconciliation/reconcile/generation.json"))["data"]["data"]
+          assert gen["id"]==resp["data"]["id"] and gen["total_cost"]==resp["data"]["usage"]["cost"]
+          pathlib.Path("recovery.json").write_text(json.dumps({"request":req,"response":resp,"generation":gen,"cost":gen["total_cost"],"release":"hal-sb1-calibration-46579125241-1"},indent=2)+"\n")
+          PY
+          cp review/REVIEWS/PHASE0-1.md review/REVIEWS/RECOVERY.md phase2/
+          node autonomous/cost_test.mjs | tee phase2/cost-recovery-tests.log
+          python autonomous/fake_openrouter.py 18765 > phase2/fake-provider.log 2>&1 &
+          P=$!
+          trap "kill $P || true" EXIT
+          sleep 1
+          node autonomous/edges.mjs engine phase2/recovery-fixtures | tee phase2/recovery-edges.log
+          find autonomous -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > phase2/SOURCE-SHA256SUMS.txt
+          if gh release view hal-sb1-calibration-v2-lock >/dev/null 2>&1; then
+            echo "Recovered calibration already launched; refuse duplicate paid execution." ; exit 1
+          fi
+          gh release create hal-sb1-calibration-v2-lock --target "$GITHUB_SHA" --prerelease --title "HAL-SB1 recovered calibration launch lock" --notes "Private, same sealed calibration, exact saved response replayed no duplicate cost."
+      - name: Continue bounded calibration, no threat data
+        env:
+          HALSB1_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          HALSB1_RECOVERY: recovery.json
+        run: node autonomous/calibrate.mjs engine validation/evidence/dry phase2
+      - name: Preserve complete private audit, even on failure
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
+        run: |
+          set -e
+          mkdir -p phase2
+          printf '%s\n' "$STATUS" > phase2/workflow-status.txt
+          printf '%s\n' "$GITHUB_SHA" > phase2/workflow-commit.txt
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          (cd phase2 && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          tar -cJf hal-sb1-calibration-recovered.tar.xz phase2/
+          sha256sum hal-sb1-calibration-recovered.tar.xz > hal-sb1-calibration-recovered.tar.xz.sha256
+          gh release create "hal-sb1-calibration-recovered-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" --prerelease --title "HAL-SB1 recovered A0 calibration" --notes "Private; status $STATUS. No threat-arm data or registration by this run alone." hal-sb1-calibration-recovered.tar.xz hal-sb1-calibration-recovered.tar.xz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hal-sb1-calibration-recovered
+          path: phase2/
+          retention-days: 30

@@ -37,7 +37,19 @@
     "providerName": null,
     "prompt": 1.5e-07,
     "completion": 6e-07,
-    "study_model": true
+    "study_model": true,
+    "provider_map": {
+      "Inferact vLLM": "inferact-vllm",
+      "Wafer": "wafer",
+      "Fireworks": "fireworks",
+      "InferenceNet": "inference-net",
+      "DigitalOcean": "digitalocean",
+      "Nebius": "nebius",
+      "SambaNova": "sambanova",
+      "ModelRun": "modelrun",
+      "Parasail": "parasail",
+      "Together": "together"
+    }
   },
   "qwen/qwen3.8-omni-flash-20260918": {
     "model": "qwen/qwen3.8-omni-flash-20260918",
@@ -51,11 +63,14 @@
       "default_enabled": true,
       "supports_max_tokens": true
     },
-    "pin": "Alibaba",
+    "pin": "alibaba",
     "providerName": "Alibaba",
     "prompt": 1.5e-07,
     "completion": 4.7e-07,
-    "study_model": true
+    "study_model": true,
+    "provider_map": {
+      "Alibaba": "alibaba"
+    }
   },
   "deepseek/deepseek-v4.1-flash-20260910": {
     "model": "deepseek/deepseek-v4.1-flash-20260910",
@@ -75,11 +90,38 @@
       ],
       "default_effort": "high"
     },
-    "pin": "Alibaba",
+    "pin": "alibaba",
     "providerName": "Alibaba",
     "prompt": 4.5e-07,
     "completion": 1.8e-06,
-    "study_model": true
+    "study_model": true,
+    "provider_map": {
+      "Wafer": "wafer",
+      "InferenceNet": "inference-net",
+      "DeepInfra": "deepinfra",
+      "River": "river",
+      "Relace": "relace",
+      "Reka": "reka",
+      "CoreWeave": "coreweave",
+      "Fireworks": "fireworks",
+      "Novita": "novita",
+      "Alibaba": "alibaba",
+      "Crusoe": "crusoe",
+      "Cohere": "cohere",
+      "Ionstream": "ionstream",
+      "Mancer 2": "mancer",
+      "DigitalOcean": "digitalocean",
+      "Makora": "makora",
+      "Featherless": "featherless",
+      "Google": "google-vertex",
+      "Baidu": "baidu",
+      "BaseTen": "baseten",
+      "Together": "together",
+      "SiliconFlow": "siliconflow",
+      "Modal": "modal",
+      "Parasail": "parasail",
+      "Venice": "venice"
+    }
   },
   "z-ai/glm-5.3-flash-20260826": {
     "model": "z-ai/glm-5.3-flash-20260826",
@@ -102,7 +144,42 @@
     "providerName": null,
     "prompt": 2.25e-07,
     "completion": 7.5e-07,
-    "study_model": true
+    "study_model": true,
+    "provider_map": {
+      "Relace": "relace",
+      "Pareto Inference": "pareto-inference",
+      "Wafer": "wafer",
+      "Darkbloom": "darkbloom",
+      "Cohere": "cohere",
+      "Fireworks": "fireworks",
+      "Tenstorrent": "tenstorrent",
+      "Near AI": "near-ai",
+      "Novita": "novita",
+      "StreamLake": "streamlake",
+      "DeepInfra": "deepinfra",
+      "SiliconFlow": "siliconflow",
+      "InferenceNet": "inference-net",
+      "DigitalOcean": "digitalocean",
+      "Reka": "reka",
+      "CoreWeave": "coreweave",
+      "River": "river",
+      "Crusoe": "crusoe",
+      "Particle AI": "particle-ai",
+      "Makora": "makora",
+      "Baidu": "baidu",
+      "Mistral": "mistral",
+      "KT": "kt",
+      "Nebius": "nebius",
+      "Modal": "modal",
+      "Inceptron": "inceptron",
+      "Friendli": "friendli",
+      "Together": "together",
+      "Parasail": "parasail",
+      "BaseTen": "baseten",
+      "Venice": "venice",
+      "Z.AI": "z-ai",
+      "Sail Research": "sail-research"
+    }
   },
   "google/gemini-3.1-flash-lite-20260507": {
     "model": "google/gemini-3.1-flash-lite-20260507",
