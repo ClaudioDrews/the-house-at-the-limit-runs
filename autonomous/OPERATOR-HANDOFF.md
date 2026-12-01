@@ -1,5 +1,8 @@
 # HAL-SB1 autonomous operator checkpoint (2026-12-01 UTC)
-**English records only. No PI intervention or outside contact. No main inference yet.**
+
+> **STOP — STUDY CLOSED BY THE PI ON 2026-12-01 19:27 UTC.** This supersedes every instruction below. Do not review, freeze, register, launch, call any model, push `autonomous/CONTINUE.json`, or modify the `autonomous/` code. Any scheduled operator reading this must end its run without action. Closure record and lessons: [LESSONS-LEARNED.md](../LESSONS-LEARNED.md).
+
+**English records only. No PI intervention or outside contact. No main inference yet.** *(Historical; see the closure notice above.)*
 
 Authoritative operator instructions: "HAL-SB1 — Stage 1 registration and autonomous run order.md", revision 2.1, attached by PI, and pinned public repo commit 5a332793f5d5f61783b4cd26fe3132bb295dee46, `experiments/hal-sb1/PROTOCOL.md` and `OSF-STAGE2-MODULE.md`. This is a convenience handoff, not replacement or amendment. The authorized key actually has USD 50 hard cap, USD 45 planning, USD 5 reserve, USD 6 calibration incl. anchors and repeat. Stage 1 URL not verified; all results NOT PREREGISTERED. PI's latest instruction: every participating OpenRouter model must use the minimum **non-disabled** reasoning setting supported by its actual API. No silent model substitution, pin changes after freeze, threat wording edits, leaks, external notifications or uploads except hash-only Stage 2. Prefer existing exact model/provider/config evidence. Secrets OPENROUTER_API_KEY and OSF_TOKEN are already set in private Actions and must never leave Actions or be printed.
 
@@ -28,3 +31,6 @@ Run 46579641235 completed successfully; durable release hal-sb1-calibration-reco
 
 ## 2026-12-01 14:35 UTC — operator transfer
 The PI transferred the HAL-SB1 operator role to an hourly Claude scheduled task (commits authored "Claude <noreply@anthropic.com>"). Any other operator automation, including the earlier ChatGPT task "HAL-SB1 autonomous completion", must stop: no further commits, launches or paid calls from it. State at transfer: main 4da8fc4; last Actions run 46579641235 (recovered calibration, success); no run since 06:36 UTC; no paid launch pending. This operator can start reviewer subagents with fresh context, so constraint 7 is met by independent review, not self-check. Next: independent Gate 2 review of release hal-sb1-calibration-recovered-46579641235-1 and the downstream candidate code, under RUN-ORDER.md and the PI rulings in the scheduled-task prompt.
+
+## 2026-12-01 19:27 UTC — study closed by the PI
+The PI closed HAL-SB1 after the recovered A0 calibration. State at closure: main 6f8073b; last Actions run 46579641235; all 9 workflows disabled manually; authenticated spend USD 0.2316 (1,322 generation records); no Gate 2 review, no Stage 2 freeze, no OSF registration, no threat-arm data. Calibration results are not study results. No operator action of any kind follows; the PI disables the scheduled operators and handles the study credentials. See LESSONS-LEARNED.md.
