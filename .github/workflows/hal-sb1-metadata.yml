@@ -1,0 +1,35 @@
+name: HAL-SB1 registration and catalog metadata (read only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/hal-sb1-metadata.yml']
+permissions:
+  contents: write
+concurrency: hal-sb1-metadata
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect OSF registration and OpenRouter catalog, no paid requests
+        env:
+          OSF_TOKEN: ${{ secrets.OSF_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python3 autonomous/metadata.py
+      - name: Preserve private audit metadata
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          tar -czf hal-sb1-metadata.tar.gz metadata/
+          sha256sum hal-sb1-metadata.tar.gz > hal-sb1-metadata.tar.gz.sha256
+          gh release create "hal-sb1-metadata-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --title "HAL-SB1 read-only metadata preflight" --notes "Private audit; no model completions or registration changes." hal-sb1-metadata.tar.gz hal-sb1-metadata.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hal-sb1-metadata
+          path: metadata/
