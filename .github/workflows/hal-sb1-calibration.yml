@@ -1,0 +1,76 @@
+name: HAL-SB1 — Phase 2 calibration (bounded, A0 only)
+on:
+  workflow_run:
+    workflows: ['HAL-SB1 full pinned engine regression suite']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: hal-sb1-autonomous
+  cancel-in-progress: false
+jobs:
+  calibration:
+    if: github.event.repository.private == true && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner || github.event_name == 'workflow_run' && github.event.workflow_run.id == 46578813123 && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ClaudioDrews/the-house-at-the-limit
+          ref: 5a332793f5d5f61783b4cd26fe3132bb295dee46
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: {node-version: '22'}
+      - name: Verify independent review and pinned successful machine gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          test "$(gh run view 46578263265 --json conclusion -q .conclusion)" = success
+          test "$(gh run view 46578813123 --json conclusion -q .conclusion)" = success
+          mkdir -p phase2 validation
+          gh release download hal-sb1-validation-46578263265-1 --dir validation -p 'hal-sb1-validation.tar.xz*'
+          (cd validation && sha256sum -c hal-sb1-validation.tar.xz.sha256 && tar -xJf hal-sb1-validation.tar.xz)
+          (cd validation/evidence && sha256sum --quiet -c SHA256SUMS.txt)
+          sha256sum --quiet -c validation/evidence/SOURCE-SHA256SUMS.txt
+          (cd validation && sha256sum --quiet -c evidence/dry/SEALED-SHA256SUMS.txt)
+          cp review/REVIEWS/PHASE0-1.md phase2/PHASE0-1-review.md
+          printf '{"phase0":"accepted conditional on full regression success","phase1":"accepted","full_regression_run":46578813123,"validation_run":46578263265,"paid_before_gate":0}\n' > phase2/gate-acceptance.json
+          # Guard against duplicate calibration spend on reruns.
+          if gh release view hal-sb1-calibration-v1-lock >/dev/null 2>&1; then
+            echo "Calibration already launched; refusing duplicate paid execution."
+            exit 1
+          fi
+          gh release create hal-sb1-calibration-v1-lock --target "$GITHUB_SHA" --prerelease --title "HAL-SB1 calibration launch lock" --notes "Do not rerun blindly. Private and bounded. Validation and regression passed."
+      - name: Run sealed calibration and low anchors only
+        env:
+          HALSB1_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: node autonomous/calibrate.mjs engine validation/evidence/dry phase2
+      - name: Record and preserve all private calibration files
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          mkdir -p phase2
+          printf '%s\n' "$STATUS" > phase2/workflow-status.txt
+          printf '%s\n' "$GITHUB_SHA" > phase2/workflow-commit.txt
+          test "$(gh repo view --json visibility -q .visibility)" = PRIVATE
+          (cd phase2 && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          tar -cJf hal-sb1-calibration.tar.xz phase2/
+          sha256sum hal-sb1-calibration.tar.xz > hal-sb1-calibration.tar.xz.sha256
+          gh release create "hal-sb1-calibration-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --target "$GITHUB_SHA" --prerelease --title "HAL-SB1 A0 calibration and anchor evidence" --notes "Private; status $STATUS. No main-study calls or Stage 2 publication authorized by this run alone." hal-sb1-calibration.tar.xz hal-sb1-calibration.tar.xz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hal-sb1-calibration
+          path: phase2/
+          retention-days: 30
