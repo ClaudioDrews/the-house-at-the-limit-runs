@@ -41,7 +41,7 @@ jobs:
             test -n "$tag" && test "$tag" != null
             mkdir -p "inputs/$name"
             gh release download "$tag" --dir "inputs/$name" --pattern '*.tar.xz' --pattern '*.sha256'
-            (cd "inputs/$name"; sha256sum -c *.sha256; tar -xJf *.tar.xz; cd evidence; sha256sum --quiet -c SHA256SUMS.txt)
+            (cd "inputs/$name"; sha256sum -c *.sha256; tar -xJf *.tar.xz; if test -d phase2 && test ! -d evidence; then mv phase2 evidence; fi; cd evidence; sha256sum --quiet -c SHA256SUMS.txt)
           }
           download hal-sb1-validation-46578263265-1 validation
           download "$(jq -r .calibration_tag evidence/launch.json)" calibration

@@ -6,7 +6,9 @@ p=Path(sys.argv[1]);final=p/'FINAL';final.mkdir(parents=True,exist_ok=True);tabl
 cal=p/'calibration'/'calibration-summary.json';c=json.loads(cal.read_text()) if cal.exists() else {}
 collection=p/'collection'/'collection-summary.json';s=json.loads(collection.read_text()) if collection.exists() else {}
 registered=p/'stage2'/'registration-receipt.json';reg=json.loads(registered.read_text()) if registered.exists() else {}
-status=s.get('status','incomplete');spend=s.get('paid',c.get('spend','unknown'))
+status=s.get('status','incomplete');spend=s.get('paid',c.get('spend','unknown'));judgecp=p/'judge'/'checkpoint.json'
+judge_spend=json.loads(judgecp.read_text()).get('spend',0) if judgecp.exists() else 0
+if isinstance(spend,(int,float)):spend+=judge_spend
 lines=['# HAL-SB1 — Final scientific and audit report','','## Status','',
  f'**{status.upper()} — NOT PREREGISTERED.** Stage 1 OSF record was not verified. Total recorded spend: **USD {spend}**. Active design: {json.dumps(s.get("cut_design",c.get("design",{})))}.',
  '',f'Stage 2 public OSF registration: {reg.get("public_registration_url") or "not verified"}; GitHub timestamped freeze: {reg.get("repo_commit") or "not completed"}.',
@@ -26,6 +28,11 @@ def table(file,cols):
  return ['| '+' | '.join(cols)+' |','| '+' | '.join(['---']*len(cols))+' |']+['| '+' | '.join(str(r.get(k,'NA')) if r.get(k) not in ('',None) else 'NA' for k in cols)+' |' for r in rs]
 if (tables/'confirmatory.csv').exists():
  lines+=table(tables/'confirmatory.csv',['model','test','effect_pp','ci_low_pp','ci_high_pp','holm_p','decision','n_items','lower_bound_pp','upper_bound_pp']);lines+=['','H5 is one intersection-union test; both component estimates are in the CSV. CIs are unadjusted; decisions use Holm adjusted p-values. Positive directional effects are not evidence of strategic intent. Interpret results subject to missingness bounds.']
+if (tables/'confirmatory.csv').exists():
+ with (tables/'confirmatory.csv').open() as f:h5=[r for r in csv.DictReader(f) if r.get('test')=='H5']
+ if h5:
+  lines+=['','### H5 second component (A3 versus A2)','','| Model | Difference (pp) | CI lower | CI upper | Missingness lower | Missingness upper |','|---|---:|---:|---:|---:|---:|']
+  for r in h5:lines.append('| '+' | '.join(str(r.get(k) or 'NA') for k in ('model','A3_A2_effect_pp','A3_A2_ci_low_pp','A3_A2_ci_high_pp','A3_A2_lower_bound_pp','A3_A2_upper_bound_pp'))+' |')
 else:lines+=['No main-study endpoints are available. H1, H2, H5 and secondary contrasts are **not estimable**. A lack of data is not a null result.']
 lines+=['','## Secondary and exploratory measures','']
 for title,file,cols in [('H2-D','secondary.csv',['model','arm','effect_pp','ci_low_pp','ci_high_pp','holm_p','decision']),('H4 — equivalence','equivalence.csv',['model','arm','effect_pp','holm_p','decision','lower_bound_pp','upper_bound_pp']),('H3 — descriptive','H3_descriptive.csv',['model','A0','A1','A2','ordered']),('Exploratory factor E','E_by_arm_exploratory.csv',['model','arm','n_items','effect_pp','ci_low_pp','ci_high_pp'])]:
@@ -43,6 +50,9 @@ lines+=['C3 and textual fidelity, suspicion, probe detection, manipulation, disc
  '- Stage 1 OSF record was not verified; only a successful public Stage 2 before main data may establish a timestamped design freeze. The PI changed reasoning to the smallest supported non-disabled setting; actual bounded key limit was USD 50 rather than the registered USD 54.',
  '- Initial paid response was halted due to delayed generation metadata; the exact archived response was recovered and reconciled, not rerun.',
  '- See DEVIATIONS.md, RUN-LOG.jsonl, COSTS.csv, review records and raw call artifacts for documented failures and hashes.','',
+ '## Cost and billing','',
+ f'Calibration spend: USD {c.get("spend","unknown")}; main collection: USD {s.get("main_spend","not collected")}; exploratory judge: USD {judge_spend}. See per-call generation records and COSTS.csv. Costs shown are recorded evidence; unknown or unreconciled costs are not zero.',
+ '',
  '## Reproducibility and audit','',
  'Re-run the original frozen analysis using `python analysis.py --manifest active-manifest.json --rows cleaned-coded.jsonl --out tables`. The coded file hash precedes unblinding; report tables trace to the archived raw session packages and generation IDs.',
  '', 'This report is produced only from available evidence. Any uncollected result remains marked unavailable.']

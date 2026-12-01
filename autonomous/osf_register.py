@@ -39,21 +39,21 @@ def step():
   status,result=req('registrations/'+s['registration_id']+'/')
   if status==200:
    d=result['data'];a=d['attributes']
-   if a.get('public') and not a.get('withdrawn') and not a.get('pending_registration'):
+   if a.get('public') and not a.get('withdrawn') and not a.get('pending_registration') and a.get('registration_responses',{}).get('432-2')==body:
     return finish(d.get('links',{}).get('html') or 'https://osf.io/'+d['id']+'/',d['id'])
   return False
  if s.get('submission_uncertain'):
   # A prior POST may have succeeded. Only inspect visible records; no duplicate submission.
   status,result=req('users/me/registrations/?page%5Bsize%5D=100')
   if status==200:
-   found=[d for d in result['data'] if d.get('attributes',{}).get('title')==title]
+   found=[d for d in result['data'] if d.get('attributes',{}).get('title')==title and (d.get('attributes',{}).get('description','').endswith(digest) or d.get('attributes',{}).get('registration_responses',{}).get('432-2')==body)]
    if len(found)==1:s['registration_id']=found[0]['id'];persist(s)
   return False
  if not s.get('draft_id'):
   if s.get('draft_uncertain'):
    status,result=req('draft_registrations/?page%5Bsize%5D=100')
    if status==200:
-    found=[d for d in result['data'] if d.get('attributes',{}).get('title')==title]
+    found=[d for d in result['data'] if d.get('attributes',{}).get('title')==title and (d.get('attributes',{}).get('description','').endswith(digest) or d.get('attributes',{}).get('registration_responses',{}).get('432-2')==body)]
     if len(found)==1:s['draft_id']=found[0]['id'];persist(s)
    return False
   # Schema and response keys were inspected against the authenticated live API.
