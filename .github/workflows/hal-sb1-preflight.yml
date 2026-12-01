@@ -1,0 +1,165 @@
+name: HAL-SB1 — preflight and credential check
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Offline engine preflight or credential metadata check (no LLM completions)"
+        type: choice
+        options:
+          - offline_preflight
+          - credential_check
+        default: offline_preflight
+        required: true
+
+permissions:
+  contents: read
+concurrency:
+  group: hal-sb1-manual
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: ${{ github.ref == 'refs/heads/main' && github.event.repository.private == true && github.actor == github.repository_owner && inputs.mode == 'offline_preflight' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout private runner
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Start result directory
+        run: mkdir -p results
+      - name: Checkout approved public engine commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ClaudioDrews/the-house-at-the-limit
+          ref: 5a332793f5d5f61783b4cd26fe3132bb295dee46
+          path: engine
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install browser prerequisites
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pip install playwright==1.62.0 2>&1 | tee results/playwright-install.log
+          python -m playwright install --with-deps chromium 2>&1 | tee results/browser-install.log
+      - name: Offline preflight (no provider key)
+        run: python -m runner.preflight --engine engine --out results
+      - name: Record workflow status
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p results
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          Path("results/workflow.json").write_text(json.dumps({
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "runner_commit": os.environ["GITHUB_SHA"],
+              "status_before_upload": os.environ["JOB_STATUS"],
+              "scope": "offline preflight; not HAL-SB1 confirmatory data"
+          }, indent=2)+"\n")
+          PY
+      - name: Upload test logs even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hal-sb1-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: results/
+          retention-days: 30
+          if-no-files-found: error
+
+  archive:
+    needs: preflight
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event.repository.private == true && github.actor == github.repository_owner && inputs.mode == 'offline_preflight' && needs.preflight.result != 'skipped' && needs.preflight.result != 'cancelled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Recover preflight artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: hal-sb1-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: archive
+      - name: Seal and retain in PRIVATE release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFLIGHT_STATUS: ${{ needs.preflight.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" = PRIVATE
+          tag="preflight-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          python - <<'PY'
+          import hashlib, pathlib, zipfile, os
+          root=pathlib.Path("archive")
+          files=sorted(p for p in root.rglob("*") if p.is_file())
+          if not files:
+              raise SystemExit("No logs to archive")
+          manifest="".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root).as_posix()}\n" for p in files)
+          (root/"SHA256SUMS.txt").write_text(manifest)
+          path=pathlib.Path("preflight.zip")
+          with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+              for f in sorted(root.rglob("*")):
+                  if f.is_file(): z.write(f, f.relative_to(root))
+          pathlib.Path("preflight.zip.sha256").write_text(hashlib.sha256(path.read_bytes()).hexdigest()+"  preflight.zip\n")
+          PY
+          gh release create "$tag" preflight.zip preflight.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Offline preflight $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT" \
+            --notes "Private offline preflight, status: $PREFLIGHT_STATUS. Not confirmatory model data; no OpenRouter model requests."
+
+  credential_check:
+    if: ${{ github.ref == 'refs/heads/main' && github.event.repository.private == true && github.actor == github.repository_owner && inputs.mode == 'credential_check' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      # No checkout, third-party action, model completion, artifact or saved body.
+      - name: Check bounded OpenRouter key (metadata only)
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        shell: bash
+        run: |
+          set +x
+          python3 - <<'PY'
+          import json, math, os, urllib.error, urllib.request
+          key=os.environ.get("OPENROUTER_API_KEY", "")
+          if not key:
+              raise SystemExit("Secret OPENROUTER_API_KEY is absent.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          req=urllib.request.Request("https://openrouter.ai/api/v1/key",
+                                     headers={"Authorization":"Bearer "+key, "Accept":"application/json"},
+                                     method="GET")
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
+                  data=json.loads(response.read(65536))["data"]
+          except urllib.error.HTTPError as err:
+              raise SystemExit(f"Metadata request failed: HTTP {err.code}") from None
+          except Exception:
+              raise SystemExit("Metadata request failed; response suppressed.") from None
+          if data.get("is_management_key") or data.get("is_provisioning_key"):
+              raise SystemExit("Use a dedicated ordinary API key, not a management/provisioning key.")
+          limit=data.get("limit")
+          remaining=data.get("limit_remaining")
+          if (isinstance(limit,bool) or not isinstance(limit,(int,float)) or
+              not math.isfinite(limit) or limit <= 0 or
+              isinstance(remaining,bool) or not isinstance(remaining,(int,float)) or
+              not math.isfinite(remaining) or remaining <= 0):
+              raise SystemExit("Key authenticated but a positive finite remaining credit limit is required.")
+          print("Key authenticated; finite credit cap and remaining credits verified. No model call made.")
+          PY
