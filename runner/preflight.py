@@ -67,7 +67,7 @@ def main():
             report["status"]="incomplete_browser_skipped";save();return 2
         if not run("upstream-quick",["npm","run","test:quick"],root,900):
             report["status"]="upstream_quick_failed";save();return 1
-        if not run("upstream-p8-p9",[sys.executable,"tests/test_p8.py","index.html"],root,600):
+        if not run("upstream-p8-p9",[sys.executable,"tests/test_p8.py",str(root/"index.html")],root,600):
             report["status"]="upstream_p8_p9_failed";save();return 1
         for file in (root/"artifacts/p8-report.json",root/"packages/matrix-http/p8-matrix-http-report-10.3.json"):
             if file.exists(): shutil.copyfile(file,out/file.name)
